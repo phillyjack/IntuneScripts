@@ -2,6 +2,7 @@
 # Exit 1 = run remediation
 # Exit 0 = compliant or cleanup currently deferred
 # Logs script values and decisions to the IME Logs directory for diagnostics collection.
+# Only CBS and Windows Update reboot flags block cleanup; file rename operations are advisory.
 
 $ErrorActionPreference = 'Stop'
 
@@ -107,10 +108,10 @@ function Test-PendingReboot {
         -Name 'PendingFileRenameOperations' `
         -ErrorAction SilentlyContinue
 
-    Write-DetectionLog -Message 'Read pending file rename operations.' -Values @{
+    Write-DetectionLog -Message 'Read pending file rename operations (advisory only; not a cleanup blocker).' -Values @{
         PendingFileRenameOperations = $sessionManager.PendingFileRenameOperations
     }
-    return $null -ne $sessionManager.PendingFileRenameOperations
+    return $false
 }
 
 try {
