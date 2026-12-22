@@ -9,11 +9,11 @@ $ErrorActionPreference = 'Stop'
 $StatePath = 'HKLM:\SOFTWARE\TLB\IntuneRemediation\ComponentCleanup'
 
 # Give a newly installed build time to complete servicing and restart.
-$MinimumBuildAgeHours = 24
+$MinimumBuildAgeHours = 30 * 24
 
 # If $true, the first deployment records the current build without running DISM.
 # After your initial deployment is established, you can change this to $false
-# if you want newly enrolled devices cleaned immediately.
+# if you want newly enrolled devices cleaned after the stabilization period.
 $InitializeWithoutCleanup = $false
 
 $LogPath = Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs\PostUpdateDetect.log'
@@ -196,19 +196,12 @@ try {
     }
 
     if ($lastCleanedBuild -eq $currentBuild) {
-        Write-DetectionResult -Message "ResetBase already completed for build $currentBuild." -ExitCode 0
+        Write-DetectionResult -Message "Build $currentBuild already processed or baselined for component cleanup." -ExitCode 0
         exit 0
     }
 
     # Start the stabilization timer when a new build is first observed.
     if ($observedBuild -ne $currentBuild) {
-        New-ItemProperty `
-            -LiteralPath $StatePath `
-            -Name 'ObservedBuild' `
-            -Value $currentBuild `
-            -PropertyType String `
-            -Force | Out-Null
-
         $observedUtcText = (Get-Date).ToUniversalTime().ToString('o')
         Write-DetectionLog -Message 'Starting stabilization timer.' -Values @{
             currentBuild = $currentBuild
@@ -218,6 +211,13 @@ try {
             -LiteralPath $StatePath `
             -Name 'ObservedBuildUtc' `
             -Value $observedUtcText `
+            -PropertyType String `
+            -Force | Out-Null
+
+        New-ItemProperty `
+            -LiteralPath $StatePath `
+            -Name 'ObservedBuild' `
+            -Value $currentBuild `
             -PropertyType String `
             -Force | Out-Null
 
@@ -268,7 +268,7 @@ try {
         exit 0
     }
 
-    Write-DetectionResult -Message "ResetBase required for build $currentBuild." -ExitCode 1
+    Write-DetectionResult -Message "Component cleanup required for build $currentBuild." -ExitCode 1
     exit 1
 }
 catch {
@@ -280,6 +280,6 @@ catch {
         ExitCode = 0
     }
     # Do not trigger an irreversible operation if detection is uncertain.
-    Write-Error "Detection failed: $($_.Exception.Message)" -ErrorAction Continue
+    Write-DetectionResult -Message "Detection error: $($_.Exception.Message)" -ExitCode 0
     exit 0
 }
